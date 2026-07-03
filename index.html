@@ -235,7 +235,7 @@
         const CLIMB_SPEED = 1.3;
         const CANVAS_WIDTH = 512;
         const CANVAS_HEIGHT = 448;
-        const PLATFORM_HEIGHT = 16; // 약간 두껍게 수정
+        const PLATFORM_HEIGHT = 16; // 플랫폼 기본 높이
         
         // Game Objects
         let mario = {};
@@ -246,101 +246,328 @@
         let ladders = [];
         let keys = { left: false, right: false, up: false, down: false, jump: false };
         let jumpReleased = true;
-
-        // 플랫폼 생성 유틸리티
-        function createPlatform(x, y, width, level, direction) {
-            return { x, y, width, height: PLATFORM_HEIGHT, level, direction };
+        
+        // Enhanced Stage Generation Variables
+        let movingPlatforms = [];
+        let disappearingPlatforms = [];
+        let conveyorBelts = [];
+        let fireballs = [];
+        let hammers = [];
+        let bonusItems = [];
+        let enemies = [];
+        let levelTheme = 'construction';
+        let currentBackgroundColor = '#000000';
+        
+        // Level Patterns and Templates
+        const LEVEL_PATTERNS = {
+            construction: {
+                platformColors: ['#e74c3c', '#c0392b', '#a93226', '#8c1d1d'],
+                backgroundColor: '#000000',
+                barrelSpeedMultiplier: 1.0,
+                maxHoles: 3,
+                platformVariations: ['solid', 'girder', 'wooden'],
+                spawnRate: { barrels: 1.0, fireballs: 0.1, enemies: 0.2, bonus: 0.3 },
+                difficulty: 1.0
+            },
+            factory: {
+                platformColors: ['#3498db', '#2980b9', '#1f618d', '#154360'],
+                backgroundColor: '#0a0a1a',
+                barrelSpeedMultiplier: 1.2,
+                maxHoles: 4,
+                platformVariations: ['metal', 'grate', 'conveyor'],
+                spawnRate: { barrels: 1.2, fireballs: 0.3, enemies: 0.4, bonus: 0.2 },
+                difficulty: 1.5
+            },
+            jungle: {
+                platformColors: ['#27ae60', '#1e8449', '#196f3d', '#145a32'],
+                backgroundColor: '#0d1b0a',
+                barrelSpeedMultiplier: 0.9,
+                maxHoles: 2,
+                platformVariations: ['vine', 'wood', 'stone'],
+                spawnRate: { barrels: 0.8, fireballs: 0.2, enemies: 0.5, bonus: 0.4 },
+                difficulty: 1.2
+            },
+            city: {
+                platformColors: ['#9b59b6', '#8e44ad', '#7d3c98', '#6c3483'],
+                backgroundColor: '#1a1a2e',
+                barrelSpeedMultiplier: 1.1,
+                maxHoles: 5,
+                platformVariations: ['concrete', 'steel', 'glass'],
+                spawnRate: { barrels: 1.3, fireballs: 0.4, enemies: 0.3, bonus: 0.1 },
+                difficulty: 1.8
+            },
+            space: {
+                platformColors: ['#6c5ce7', '#5649c0', '#48349e', '#3a2e8a'],
+                backgroundColor: '#0b0b2a',
+                barrelSpeedMultiplier: 0.8,
+                maxHoles: 3,
+                platformVariations: ['space', 'alien', 'floating'],
+                spawnRate: { barrels: 1.5, fireballs: 0.5, enemies: 0.6, bonus: 0.2 },
+                difficulty: 2.0
+            }
+        };
+        
+        // Level-specific patterns for more variety
+        const LEVEL_LAYOUTS = [
+            // Level 1 - Classic Construction
+            {
+                name: 'Classic',
+                theme: 'construction',
+                platformY: [420, 350, 280, 210, 140, 70],
+                layout: [
+                    { level: 0, type: 'solid', width: 'full', gaps: [] },
+                    { level: 1, type: 'solid', width: 'full-50', gaps: [], direction: 1 },
+                    { level: 2, type: 'solid', width: 'full-50', gaps: [], direction: -1 },
+                    { level: 3, type: 'solid', width: 'full-50', gaps: [], direction: 1 },
+                    { level: 4, type: 'solid', width: 'full-50', gaps: [], direction: -1 },
+                    { level: 5, type: 'solid', width: 'partial', gaps: [], direction: 0 }
+                ]
+            },
+            // Level 2 - Swiss Cheese
+            {
+                name: 'Swiss Cheese',
+                theme: 'construction',
+                platformY: [420, 350, 280, 210, 140, 70],
+                layout: [
+                    { level: 0, type: 'solid', width: 'full', gaps: [] },
+                    { level: 1, type: 'girder', width: 'segmented', gaps: [80, 120, 80], direction: 1 },
+                    { level: 2, type: 'girder', width: 'segmented', gaps: [100, 100, 100], direction: -1 },
+                    { level: 3, type: 'girder', width: 'segmented', gaps: [60, 120, 60, 120], direction: 1 },
+                    { level: 4, type: 'girder', width: 'segmented', gaps: [150, 100, 150], direction: -1 },
+                    { level: 5, type: 'solid', width: 'partial', gaps: [], direction: 0 }
+                ]
+            },
+            // Level 3 - Factory with Conveyor Belts
+            {
+                name: 'Factory',
+                theme: 'factory',
+                platformY: [420, 350, 280, 210, 140, 70],
+                layout: [
+                    { level: 0, type: 'metal', width: 'full', gaps: [] },
+                    { level: 1, type: 'conveyor', width: 'full-40', gaps: [], direction: 1, speed: 0.8 },
+                    { level: 2, type: 'grate', width: 'segmented', gaps: [90, 90, 90, 90], direction: -1 },
+                    { level: 3, type: 'conveyor', width: 'full-40', gaps: [], direction: -1, speed: 0.8 },
+                    { level: 4, type: 'grate', width: 'segmented', gaps: [70, 100, 70, 100], direction: 1 },
+                    { level: 5, type: 'solid', width: 'partial', gaps: [], direction: 0 }
+                ]
+            },
+            // Level 4 - Jungle Adventure
+            {
+                name: 'Jungle',
+                theme: 'jungle',
+                platformY: [420, 350, 280, 210, 140, 70],
+                layout: [
+                    { level: 0, type: 'wood', width: 'full', gaps: [] },
+                    { level: 1, type: 'vine', width: 'full-60', gaps: [], direction: 1 },
+                    { level: 2, type: 'stone', width: 'segmented', gaps: [100, 80, 100, 80], direction: -1 },
+                    { level: 3, type: 'vine', width: 'full-60', gaps: [], direction: 1 },
+                    { level: 4, type: 'wood', width: 'segmented', gaps: [80, 120, 80, 80], direction: -1 },
+                    { level: 5, type: 'solid', width: 'partial', gaps: [], direction: 0 }
+                ]
+            },
+            // Level 5 - City Challenge
+            {
+                name: 'City',
+                theme: 'city',
+                platformY: [420, 350, 280, 210, 140, 70],
+                layout: [
+                    { level: 0, type: 'concrete', width: 'full', gaps: [] },
+                    { level: 1, type: 'steel', width: 'segmented', gaps: [70, 60, 70, 60, 70], direction: 1 },
+                    { level: 2, type: 'glass', width: 'full-30', gaps: [], direction: -1 },
+                    { level: 3, type: 'steel', width: 'segmented', gaps: [50, 80, 50, 80, 50, 80], direction: 1 },
+                    { level: 4, type: 'concrete', width: 'segmented', gaps: [100, 50, 100, 50, 100], direction: -1 },
+                    { level: 5, type: 'solid', width: 'partial', gaps: [], direction: 0 }
+                ]
+            },
+            // Level 6 - Space Station
+            {
+                name: 'Space Station',
+                theme: 'space',
+                platformY: [420, 350, 280, 210, 140, 70],
+                layout: [
+                    { level: 0, type: 'space', width: 'full', gaps: [] },
+                    { level: 1, type: 'floating', width: 'segmented', gaps: [80, 100, 80, 100], direction: 1 },
+                    { level: 2, type: 'alien', width: 'full-40', gaps: [], direction: -1 },
+                    { level: 3, type: 'floating', width: 'segmented', gaps: [60, 120, 60, 120], direction: 1 },
+                    { level: 4, type: 'space', width: 'segmented', gaps: [100, 70, 100, 70, 60], direction: -1 },
+                    { level: 5, type: 'solid', width: 'partial', gaps: [], direction: 0 }
+                ]
+            }
+        ];
+        
+        // Platform types with special behaviors
+        function createPlatform(x, y, width, level, direction, type = 'solid', color = null, speed = 0, isDisappearing = false) {
+            return { 
+                x, y, width, height: PLATFORM_HEIGHT, level, direction, 
+                type, color, speed, isDisappearing, 
+                originalX: x, originalY: y,
+                visible: true, disappearTimer: 0, disappearPhase: 0
+            };
         }
 
-        function createLadder(x, y, height) {
-            return { x, y, width: 20, height };
+        function createLadder(x, y, height, type = 'normal') {
+            return { x, y, width: 20, height, type };
+        }
+        
+        // New object types
+        function createMovingPlatform(x, y, width, pathPoints, speed = 1) {
+            return { x, y, width, height: PLATFORM_HEIGHT, pathPoints, currentPoint: 0, speed, direction: 1 };
+        }
+        
+        function createConveyorBelt(x, y, width, direction = 1, speed = 0.5) {
+            return { x, y, width, height: PLATFORM_HEIGHT, direction, speed };
+        }
+        
+        function createFireball(x, y, vx, vy) {
+            return { x, y, width: 12, height: 12, vx, vy, frame: 0, active: true };
+        }
+        
+        function createHammer(x, y) {
+            return { x, y, width: 20, height: 20, pickedUp: false, timer: 0 };
+        }
+        
+        function createBonusItem(x, y, type = 'score') {
+            return { x, y, width: 16, height: 16, type, collected: false, frame: 0 };
+        }
+        
+        function createEnemy(x, y, type = 'basic') {
+            return { x, y, width: 24, height: 24, type, vx: 1, vy: 0, direction: 1, frame: 0 };
         }
 
         function initLevel() {
             platforms = [];
             ladders = [];
             barrels = [];
+            movingPlatforms = [];
+            disappearingPlatforms = [];
+            conveyorBelts = [];
+            fireballs = [];
+            hammers = [];
+            bonusItems = [];
+            enemies = [];
 
-            const platformY = [420, 350, 280, 210, 140, 70]; // 6층 구조
-            const gapSize = 50; // 드럼통이 떨어질 구멍 크기
-            const platformGap = 70; // 층간 간격
+            // Determine level layout and theme
+            const levelIndex = Math.min(gameState.level - 1, LEVEL_LAYOUTS.length - 1);
+            const layout = LEVEL_LAYOUTS[levelIndex];
+            const theme = LEVEL_PATTERNS[layout.theme];
+            levelTheme = layout.theme;
+            currentBackgroundColor = theme.backgroundColor;
 
-            // 1. 플랫폼 생성 로직 (스테이지별 변형)
-            
-            // Ground (Level 0) - 항상 바닥은 튼튼하게
-            platforms.push(createPlatform(0, platformY[0], CANVAS_WIDTH, 0, 1));
+            const platformY = layout.platformY || [420, 350, 280, 210, 140, 70];
+            const platformGap = 70;
+            const gapSize = 50;
 
-            // 중간 층들 (Level 1~4)
+            // Ground (Level 0) - Always full width
+            const groundColor = theme.platformColors[0];
+            platforms.push(createPlatform(0, platformY[0], CANVAS_WIDTH, 0, 1, 'solid', groundColor));
+
+            // Middle Platforms (Level 1~4)
             for (let i = 1; i <= 4; i++) {
                 const y = platformY[i];
-                // 짝수 층은 오른쪽으로 흐름 (왼쪽이 높음), 홀수 층은 왼쪽으로 흐름
-                // 시각적 기울기는 캔버스 회전 없이 로직으로 처리 (direction)
-                const direction = (i % 2 === 0) ? 1 : -1; 
-                
-                // 스테이지 난이도에 따른 플랫폼 형태 변경
-                if (gameState.level === 1) {
-                    // Level 1: 클래식 지그재그
-                    if (direction === 1) { // 오른쪽으로 이동 -> 오른쪽에 구멍
-                        platforms.push(createPlatform(0, y, CANVAS_WIDTH - gapSize, i, direction));
-                        // 사다리 배치 (구멍 반대편)
-                        ladders.push(createLadder(50, y, platformGap));
-                        ladders.push(createLadder(CANVAS_WIDTH - 150, y, platformGap)); 
-                    } else { // 왼쪽으로 이동 -> 왼쪽에 구멍
-                        platforms.push(createPlatform(gapSize, y, CANVAS_WIDTH - gapSize, i, direction));
-                        // 사다리 배치
-                        ladders.push(createLadder(CANVAS_WIDTH - 70, y, platformGap));
-                        ladders.push(createLadder(150, y, platformGap));
-                    }
-                } else if (gameState.level >= 2) {
-                    // Level 2+: 중간 구멍 추가 (Swiss Cheese)
-                    const holeCount = Math.min(3, gameState.level); // 레벨이 높을수록 구멍 많아짐
-                    
-                    if (direction === 1) {
-                        // 오른쪽 끝 구멍은 필수 (떨어져야 하니까)
-                        let currentX = 0;
-                        const segmentWidth = (CANVAS_WIDTH - gapSize) / (holeCount + 1);
+                const layoutConfig = layout.layout[i];
+                const direction = layoutConfig.direction || ((i % 2 === 0) ? 1 : -1);
+                const platformType = layoutConfig.type || 'solid';
+                const color = theme.platformColors[i % theme.platformColors.length];
+
+                if (layoutConfig.width === 'full') {
+                    platforms.push(createPlatform(0, y, CANVAS_WIDTH, i, direction, platformType, color));
+                } 
+                else if (layoutConfig.width === 'full-30') {
+                    platforms.push(createPlatform(30, y, CANVAS_WIDTH - 60, i, direction, platformType, color));
+                }
+                else if (layoutConfig.width === 'full-40') {
+                    platforms.push(createPlatform(40, y, CANVAS_WIDTH - 80, i, direction, platformType, color));
+                }
+                else if (layoutConfig.width === 'full-50') {
+                    platforms.push(createPlatform(0, y, CANVAS_WIDTH - gapSize, i, direction, platformType, color));
+                    ladders.push(createLadder(50, y, platformGap));
+                    ladders.push(createLadder(CANVAS_WIDTH - 150, y, platformGap));
+                }
+                else if (layoutConfig.width === 'segmented') {
+                    // Create segmented platforms with gaps
+                    const gaps = layoutConfig.gaps || [100, 100, 100];
+                    let currentX = 0;
+                    const totalGapWidth = gaps.reduce((a, b) => a + b, 0);
+                    const availableWidth = CANVAS_WIDTH - totalGapWidth;
+                    const segmentCount = gaps.length + 1;
+                    const segmentWidth = Math.floor(availableWidth / segmentCount);
+
+                    for (let seg = 0; seg <= gaps.length; seg++) {
+                        const segW = seg === gaps.length ? 
+                            (CANVAS_WIDTH - currentX) : 
+                            Math.max(40, segmentWidth);
                         
-                        for(let h=0; h <= holeCount; h++) {
-                            // 마지막 세그먼트가 아니면 중간에 구멍 뚫기
-                            let w = (h === holeCount) ? (CANVAS_WIDTH - gapSize - currentX) : (segmentWidth - 20);
-                            platforms.push(createPlatform(currentX, y, w, i, direction));
+                        if (segW > 40) {
+                            platforms.push(createPlatform(currentX, y, segW, i, direction, platformType, color));
                             
-                            // 사다리 랜덤 배치
-                            if(Math.random() > 0.3) {
-                                ladders.push(createLadder(currentX + w/2, y, platformGap));
+                            // Add ladders at segment ends (30% chance)
+                            if (Math.random() > 0.7) {
+                                ladders.push(createLadder(currentX + segW/2 - 10, y, platformGap));
                             }
-                            
-                            currentX += w + 20; // 20px 중간 구멍
                         }
-                    } else {
-                        // 왼쪽 끝 구멍 필수
-                        let currentX = gapSize;
-                        const totalWidth = CANVAS_WIDTH - gapSize;
-                        const segmentWidth = totalWidth / (holeCount + 1);
-
-                        for(let h=0; h <= holeCount; h++) {
-                             let w = (h === holeCount) ? (CANVAS_WIDTH - currentX) : (segmentWidth - 20);
-                             platforms.push(createPlatform(currentX, y, w, i, direction));
-                             
-                             if(Math.random() > 0.3) {
-                                ladders.push(createLadder(currentX + w/2, y, platformGap));
-                             }
-
-                             currentX += w + 20;
+                        
+                        currentX += segW;
+                        if (seg < gaps.length) {
+                            currentX += gaps[seg];
                         }
                     }
+                }
+                else if (layoutConfig.width === 'partial') {
+                    platforms.push(createPlatform(0, y, 250, i, direction, platformType, color));
+                }
+
+                // Add conveyor belts for factory theme
+                if (theme.platformVariations.includes('conveyor') && Math.random() > 0.5) {
+                    conveyorBelts.push(createConveyorBelt(
+                        platforms[platforms.length - 1].x, 
+                        y, 
+                        platforms[platforms.length - 1].width,
+                        direction,
+                        0.3 + gameState.level * 0.1
+                    ));
+                }
+
+                // Add disappearing platforms for higher levels
+                if (gameState.level >= 3 && Math.random() > 0.7) {
+                    const lastPlatform = platforms[platforms.length - 1];
+                    disappearingPlatforms.push(createPlatform(
+                        lastPlatform.x + lastPlatform.width/4, 
+                        y, 
+                        lastPlatform.width/2, 
+                        i, 
+                        direction, 
+                        'disappearing',
+                        '#ff69b4',
+                        0,
+                        true
+                    ));
                 }
             }
 
             // Top Floor (Level 5) - DK & Pauline
-            platforms.push(createPlatform(0, platformY[5], 250, 5, 0));
-            // 마지막 사다리 (Pauline에게 가는 길)
+            const topColor = theme.platformColors[theme.platformColors.length - 1];
+            platforms.push(createPlatform(0, platformY[5], 250, 5, 0, 'solid', topColor));
+            
+            // Ladder to Pauline
             ladders.push(createLadder(180, platformY[5], platformGap));
-            // 바닥 연결 사다리 보강
+            
+            // Additional ladder for accessibility
             ladders.push(createLadder(400, platformY[1], platformGap));
 
+            // Add moving platforms for variety (levels 3+)
+            if (gameState.level >= 3) {
+                addMovingPlatforms(platformY);
+            }
 
-            // 캐릭터 초기화
+            // Add bonus items
+            addBonusItems(platformY);
+
+            // Add hammers (levels 2+)
+            if (gameState.level >= 2 && Math.random() > 0.5) {
+                addHammer(platformY);
+            }
+
+            // Initialize player, DK, and Pauline
             mario = {
                 x: 30,
                 y: platformY[0] - 32,
@@ -351,7 +578,9 @@
                 onGround: true,
                 climbing: false,
                 facing: 1,
-                frame: 0
+                frame: 0,
+                hasHammer: false,
+                hammerTimer: 0
             };
 
             donkeyKong = {
@@ -360,7 +589,9 @@
                 width: 64,
                 height: 56,
                 frame: 0,
-                throwTimer: 0
+                throwTimer: 0,
+                throwInterval: Math.max(60, 150 - gameState.level * 15),
+                theme: layout.theme
             };
 
             pauline = {
@@ -373,7 +604,53 @@
             jumpReleased = true;
         }
 
-        function login() {
+        function addMovingPlatforms(platformY) {
+            // Add horizontal moving platform
+            if (Math.random() > 0.5) {
+                const y = platformY[2 + Math.floor(Math.random() * 2)]; // Random middle platform
+                movingPlatforms.push(createMovingPlatform(
+                    50, y, 80, 
+                    [{x: 50, y: y}, {x: 200, y: y}],
+                    0.5 + gameState.level * 0.1
+                ));
+            }
+
+            // Add vertical moving platform
+            if (Math.random() > 0.7) {
+                const startY = platformY[3];
+                movingPlatforms.push(createMovingPlatform(
+                    300, startY, 60,
+                    [{x: 300, y: startY}, {x: 300, y: startY - 40}],
+                    0.3
+                ));
+            }
+        }
+
+        function addBonusItems(platformY) {
+            // Add score bonuses
+            for (let i = 1; i <= 4; i++) {
+                if (Math.random() > 0.6) {
+                    const platform = platforms.filter(p => p.level === i)[0];
+                    if (platform) {
+                        bonusItems.push(createBonusItem(
+                            platform.x + Math.random() * (platform.width - 20),
+                            platform.y - 20,
+                            Math.random() > 0.5 ? 'score' : 'extraLife'
+                        ));
+                    }
+                }
+            }
+        }
+
+        function addHammer(platformY) {
+            const platform = platforms.filter(p => p.level === 2)[0];
+            if (platform) {
+                hammers.push(createHammer(
+                    platform.x + platform.width/2 - 10,
+                    platform.y - 25
+                ));
+            }
+        } {
             const name = document.getElementById('playerName').value.trim();
             const id = document.getElementById('studentId').value.trim();
 
@@ -439,22 +716,37 @@
             updateMario();
             updateBarrels();
             updateDonkeyKong();
+            updateMovingPlatforms();
+            updateDisappearingPlatforms();
+            updateConveyorBelts();
+            updateFireballs();
+            updateEnemies();
+            updateBonusItems();
+            updateHammers();
             checkVictory();
         }
 
         function updateMario() {
-            // 사다리 판정 로직
+            // 사다리 위치 확인
             let currentLadder = null;
             const marioCenter = mario.x + mario.width / 2;
             const marioBottom = mario.y + mario.height;
 
             for (let ladder of ladders) {
-                // 사다리 범위 체크
+                // 사다리 접촉 체크
                 if (Math.abs(marioCenter - (ladder.x + ladder.width / 2)) < 15 &&
                     marioBottom >= ladder.y - 5 && 
                     marioBottom <= ladder.y + ladder.height + 5) {
                     currentLadder = ladder;
                     break;
+                }
+            }
+
+            // Hammer logic
+            if (mario.hasHammer) {
+                mario.hammerTimer--;
+                if (mario.hammerTimer <= 0) {
+                    mario.hasHammer = false;
                 }
             }
 
@@ -471,20 +763,20 @@
                     mario.frame = (mario.frame + 0.1) % 4;
                 }
 
-                // 사다리 정상 도착
+                // 사다리 상단 도달
                 if (currentLadder && marioBottom <= ladderTop(currentLadder) + 2) {
                     mario.y = ladderTop(currentLadder) - mario.height;
                     mario.climbing = false;
                     mario.onGround = true;
                 }
 
-                // 사다리 바닥 도착 (내려올 때)
+                // 사다리 하단 도달 (바깥으로 나갈 때)
                 if (currentLadder && marioBottom >= ladderBottom(currentLadder)) {
                     mario.climbing = false;
                     mario.onGround = true;
                 }
                 
-                // 사다리 영역을 완전히 벗어나면 추락
+                // 사다리를 떠나거나 점프를 누르면 사다리에서 내려옴
                 if (!currentLadder) {
                     mario.climbing = false;
                 }
@@ -527,14 +819,14 @@
                 if (keys.down && mario.onGround) {
                      for (let ladder of ladders) {
                         const ladderCenter = ladder.x + ladder.width / 2;
-                        // 발 위치가 사다리 상단 근처인지 확인
+                        // 발 아래가 사다리 상단과 접촉하는지 확인
                         if (Math.abs(marioCenter - ladderCenter) < 15 &&
                             Math.abs(marioBottom - ladder.y) < 10) {
                             
                             mario.x = ladderCenter - mario.width / 2;
                             mario.climbing = true;
                             mario.onGround = false;
-                            mario.y += 5; // 사다리 안쪽으로 살짝 이동
+                            mario.y += 5; // 사다리 위로 살짝 올림
                             break;
                         }
                     }
@@ -543,17 +835,49 @@
                 mario.x += mario.vx;
                 mario.y += mario.vy;
 
-                // *** 수정됨: 사다리를 타고 있는 상태가 아닐 때만 플랫폼 충돌 감지 실행 ***
+                // *** 수정점: 사다리를 타고 있는 상태가 아닐 때만 플랫폼 충돌 검사 ***
                 if (!mario.climbing) {
                     mario.onGround = false;
                     for (let platform of platforms) {
-                        if (mario.vy >= 0 && // 떨어지는 중일 때만
+                        if (platform.visible && mario.vy >= 0 && // 아래로 떨어질 때만
                             mario.x + mario.width > platform.x &&
                             mario.x < platform.x + platform.width &&
                             mario.y + mario.height >= platform.y &&
                             mario.y + mario.height <= platform.y + 16) {
                             
                             mario.y = platform.y - mario.height;
+                            mario.vy = 0;
+                            mario.onGround = true;
+                            break;
+                        }
+                    }
+                    
+                    // Moving platforms collision
+                    for (let mp of movingPlatforms) {
+                        if (mario.vy >= 0 &&
+                            mario.x + mario.width > mp.x &&
+                            mario.x < mp.x + mp.width &&
+                            mario.y + mario.height >= mp.y &&
+                            mario.y + mario.height <= mp.y + 16) {
+                            
+                            mario.y = mp.y - mario.height;
+                            mario.vy = 0;
+                            mario.onGround = true;
+                            // Move with platform
+                            mario.x += mp.speed * (mp.direction === 1 ? 1 : -1);
+                            break;
+                        }
+                    }
+                    
+                    // Disappearing platforms collision
+                    for (let dp of disappearingPlatforms) {
+                        if (dp.visible && mario.vy >= 0 &&
+                            mario.x + mario.width > dp.x &&
+                            mario.x < dp.x + dp.width &&
+                            mario.y + mario.height >= dp.y &&
+                            mario.y + mario.height <= dp.y + 16) {
+                            
+                            mario.y = dp.y - mario.height;
                             mario.vy = 0;
                             mario.onGround = true;
                             break;
@@ -569,31 +893,227 @@
             if (mario.x > CANVAS_WIDTH - mario.width) mario.x = CANVAS_WIDTH - mario.width;
             
             if (mario.y > CANVAS_HEIGHT) loseLife();
+            
+            // Conveyor belt effect
+            for (let cb of conveyorBelts) {
+                if (mario.onGround &&
+                    mario.x + mario.width > cb.x &&
+                    mario.x < cb.x + cb.width &&
+                    Math.abs(mario.y + mario.height - cb.y) < 5) {
+                    mario.x += cb.speed * cb.direction;
+                    // Clamp to conveyor belt
+                    if (mario.x < cb.x) mario.x = cb.x;
+                    if (mario.x > cb.x + cb.width - mario.width) mario.x = cb.x + cb.width - mario.width;
+                }
+            }
+            
+            // Collect bonus items
+            for (let i = bonusItems.length - 1; i >= 0; i--) {
+                if (!bonusItems[i].collected && checkCollision(mario, bonusItems[i])) {
+                    bonusItems[i].collected = true;
+                    if (bonusItems[i].type === 'score') {
+                        gameState.score += 200;
+                        createScoreEffect(bonusItems[i].x, bonusItems[i].y, 200);
+                    } else if (bonusItems[i].type === 'extraLife') {
+                        gameState.lives = Math.min(5, gameState.lives + 1);
+                        createScoreEffect(bonusItems[i].x, bonusItems[i].y, '1UP');
+                    }
+                    updateUI();
+                }
+            }
+            
+            // Collect hammer
+            for (let i = hammers.length - 1; i >= 0; i--) {
+                if (!hammers[i].pickedUp && checkCollision(mario, hammers[i])) {
+                    hammers[i].pickedUp = true;
+                    mario.hasHammer = true;
+                    mario.hammerTimer = 600; // 10 seconds
+                }
+            }
+        }
+
+        function updateMovingPlatforms() {
+            for (let mp of movingPlatforms) {
+                const path = mp.pathPoints;
+                const currentPoint = path[mp.currentPoint];
+                const nextPoint = path[(mp.currentPoint + mp.direction) % path.length];
+                
+                // Move towards next point
+                const dx = nextPoint.x - mp.x;
+                const dy = nextPoint.y - mp.y;
+                const dist = Math.sqrt(dx * dx + dy * dy);
+                
+                if (dist < mp.speed) {
+                    mp.x = nextPoint.x;
+                    mp.y = nextPoint.y;
+                    mp.currentPoint = (mp.currentPoint + mp.direction) % path.length;
+                    
+                    // Reverse direction if at end
+                    if ((mp.direction === 1 && mp.currentPoint === path.length - 1) ||
+                        (mp.direction === -1 && mp.currentPoint === 0)) {
+                        mp.direction *= -1;
+                    }
+                } else {
+                    const ratio = mp.speed / dist;
+                    mp.x += dx * ratio;
+                    mp.y += dy * ratio;
+                }
+            }
+        }
+
+        function updateDisappearingPlatforms() {
+            for (let dp of disappearingPlatforms) {
+                if (dp.isDisappearing) {
+                    dp.disappearTimer++;
+                    
+                    // Disappear and reappear cycle
+                    if (dp.disappearTimer < 60) {
+                        dp.visible = true;
+                    } else if (dp.disappearTimer < 120) {
+                        dp.visible = false;
+                    } else {
+                        dp.disappearTimer = 0;
+                    }
+                }
+            }
+        }
+
+        function updateConveyorBelts() {
+            // Conveyor belts don't need update logic, handled in Mario update
+        }
+
+        function updateFireballs() {
+            for (let i = fireballs.length - 1; i >= 0; i--) {
+                let fb = fireballs[i];
+                
+                fb.x += fb.vx;
+                fb.y += fb.vy;
+                fb.frame = (fb.frame + 0.2) % 4;
+                
+                // Bounce off walls
+                if (fb.x <= 0 || fb.x + fb.width >= CANVAS_WIDTH) {
+                    fb.vx *= -1;
+                }
+                
+                // Bounce off platforms
+                for (let platform of platforms) {
+                    if (fb.vy >= 0 &&
+                        fb.x + fb.width > platform.x &&
+                        fb.x < platform.x + platform.width &&
+                        fb.y + fb.height >= platform.y &&
+                        fb.y + fb.height <= platform.y + 16) {
+                        fb.y = platform.y - fb.height;
+                        fb.vy = -Math.abs(fb.vy);
+                        break;
+                    }
+                }
+                
+                // Remove if out of bounds
+                if (fb.y > CANVAS_HEIGHT) {
+                    fireballs.splice(i, 1);
+                    continue;
+                }
+                
+                // Check collision with Mario
+                if (checkCollision(mario, fb)) {
+                    fireballs.splice(i, 1);
+                    loseLife();
+                    return;
+                }
+            }
+        }
+
+        function updateEnemies() {
+            for (let enemy of enemies) {
+                // Simple patrol behavior
+                enemy.x += enemy.vx * enemy.direction;
+                enemy.frame = (enemy.frame + 0.1) % 4;
+                
+                // Change direction at edges
+                if (enemy.x <= 0 || enemy.x + enemy.width >= CANVAS_WIDTH) {
+                    enemy.direction *= -1;
+                }
+                
+                // Check collision with Mario
+                if (checkCollision(mario, enemy)) {
+                    if (mario.hasHammer) {
+                        // Mario can defeat enemies with hammer
+                        enemies = enemies.filter(e => e !== enemy);
+                        gameState.score += 300;
+                        createScoreEffect(enemy.x, enemy.y, 300);
+                        updateUI();
+                    } else {
+                        loseLife();
+                        return;
+                    }
+                }
+            }
+        }
+
+        function updateBonusItems() {
+            // Bonus items just animate, collision handled in Mario update
+            for (let bi of bonusItems) {
+                if (!bi.collected) {
+                    bi.frame = (bi.frame + 0.05) % 8;
+                    // Float up and down
+                    bi.y += Math.sin(bi.frame) * 0.5;
+                }
+            }
+        }
+
+        function updateHammers() {
+            // Hammers just animate, collision handled in Mario update
+            for (let hammer of hammers) {
+                if (!hammer.pickedUp) {
+                    hammer.frame = (hammer.frame + 0.05) % 4;
+                }
+            }
         }
 
         function ladderTop(l) { return l.y; }
-        function ladderBottom(l) { return l.y + l.height; }
+                function ladderBottom(l) { return l.y + l.height; }
 
         function updateDonkeyKong() {
             donkeyKong.throwTimer++;
-            // 레벨이 오를수록 던지는 속도 빨라짐
+            // 레벨이 올라갈수록 배럴을 더 자주 던짐
+            const theme = LEVEL_PATTERNS[levelTheme];
             const throwInterval = Math.max(60, 150 - gameState.level * 15);
             
             if (donkeyKong.throwTimer >= throwInterval) {
-                throwBarrel();
+                // Randomly choose what to throw based on level
+                const throwType = Math.random();
+                const barrelProbability = theme.spawnRate.barrels || 1.0;
+                const fireballProbability = theme.spawnRate.fireballs || 0.2;
+                
+                if (throwType < barrelProbability) {
+                    throwBarrel();
+                } else if (throwType < barrelProbability + fireballProbability) {
+                    throwFireball();
+                } else {
+                    spawnEnemy();
+                }
+                
                 donkeyKong.throwTimer = 0;
                 donkeyKong.frame = (donkeyKong.frame + 1) % 2;
+            }
+            
+            // Spawn enemies periodically (separate from throwing)
+            if (gameState.level >= 2 && Math.random() < 0.005) {
+                spawnEnemy();
             }
         }
 
         function throwBarrel() {
-            // DK 바로 옆에서 생성
+            // DK에서 배럴 생성
+            const theme = LEVEL_PATTERNS[levelTheme];
+            const speedMultiplier = theme.barrelSpeedMultiplier || 1.0;
+            
             barrels.push({
                 x: donkeyKong.x + 60,
                 y: donkeyKong.y + 20, 
                 width: 16,
                 height: 16,
-                vx: 3 + gameState.level * 0.5,
+                vx: (3 + gameState.level * 0.5) * speedMultiplier,
                 vy: 0,
                 onGround: false,
                 frame: 0,
@@ -601,6 +1121,42 @@
                 falling: true
             });
         }
+        
+        function throwFireball() {
+            // DK throws fireball
+            const directions = [-1, 0, 1]; // Left, straight down, right
+            const dir = directions[Math.floor(Math.random() * directions.length)];
+            
+            fireballs.push(createFireball(
+                donkeyKong.x + 32,
+                donkeyKong.y + 30,
+                dir * 2,
+                2
+            ));
+        }
+        
+        function spawnEnemy() {
+            // Spawn enemy at top or on platforms
+            if (Math.random() > 0.5) {
+                // Spawn at top
+                enemies.push(createEnemy(
+                    Math.random() > 0.5 ? 0 : CANVAS_WIDTH - 24,
+                    50,
+                    Math.random() > 0.7 ? 'fire' : 'basic'
+                ));
+            } else {
+                // Spawn on random platform
+                const platformLevel = Math.floor(Math.random() * 4) + 1;
+                const platform = platforms.find(p => p.level === platformLevel);
+                if (platform) {
+                    enemies.push(createEnemy(
+                        platform.x + Math.random() * (platform.width - 24),
+                        platform.y - 24,
+                        Math.random() > 0.7 ? 'fire' : 'basic'
+                    ));
+                }
+            }
+        }        
 
         function updateBarrels() {
             for (let i = barrels.length - 1; i >= 0; i--) {
@@ -779,17 +1335,58 @@
 
         function draw() {
             // 배경
-            ctx.fillStyle = '#000';
+            ctx.fillStyle = currentBackgroundColor;
             ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
             // 플랫폼
             for (let platform of platforms) {
                 drawPlatform(platform);
             }
+            
+            // Moving platforms
+            for (let mp of movingPlatforms) {
+                drawMovingPlatform(mp);
+            }
+            
+            // Disappearing platforms
+            for (let dp of disappearingPlatforms) {
+                if (dp.visible) {
+                    drawDisappearingPlatform(dp);
+                }
+            }
+            
+            // Conveyor belts
+            for (let cb of conveyorBelts) {
+                drawConveyorBelt(cb);
+            }
 
             // 사다리
             for (let ladder of ladders) {
                 drawLadder(ladder);
+            }
+
+            // Bonus items
+            for (let bi of bonusItems) {
+                if (!bi.collected) {
+                    drawBonusItem(bi);
+                }
+            }
+            
+            // Hammers
+            for (let hammer of hammers) {
+                if (!hammer.pickedUp) {
+                    drawHammer(hammer);
+                }
+            }
+            
+            // Enemies
+            for (let enemy of enemies) {
+                drawEnemy(enemy);
+            }
+            
+            // Fireballs
+            for (let fb of fireballs) {
+                drawFireball(fb);
             }
 
             drawDonkeyKong();
@@ -808,9 +1405,231 @@
                 ctx.font = '10px "Press Start 2P"';
                 ctx.fillText('HELP!', pauline.x - 5, pauline.y - 10);
             }
+            
+            // Level theme indicator
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+            ctx.font = '8px "Press Start 2P"';
+            ctx.fillText(`Theme: ${levelTheme}`, 10, 20);
         }
 
         function drawPlatform(platform) {
+            // Use platform color if specified, otherwise use theme color
+            const color = platform.color || LEVEL_PATTERNS[levelTheme].platformColors[0];
+            
+            ctx.fillStyle = color;
+            ctx.fillRect(platform.x, platform.y, platform.width, platform.height);
+            
+            // Shadow effect
+            ctx.fillStyle = darkenColor(color, 20);
+            ctx.fillRect(platform.x, platform.y + 4, platform.width, platform.height - 8);
+            
+            // Platform type details
+            if (platform.type === 'girder') {
+                ctx.fillStyle = darkenColor(color, 40);
+                for (let i = 0; i < platform.width; i += 20) {
+                    ctx.beginPath();
+                    ctx.moveTo(platform.x + i, platform.y);
+                    ctx.lineTo(platform.x + i + 10, platform.y + platform.height);
+                    ctx.stroke();
+                }
+            } else if (platform.type === 'metal' || platform.type === 'steel') {
+                // Metal texture
+                ctx.fillStyle = lightenColor(color, 10);
+                for (let i = 0; i < platform.width; i += 15) {
+                    ctx.fillRect(platform.x + i, platform.y + 2, 8, 4);
+                }
+            } else if (platform.type === 'wood' || platform.type === 'wooden') {
+                // Wood texture
+                ctx.fillStyle = darkenColor(color, 15);
+                for (let i = 0; i < platform.width; i += 25) {
+                    ctx.beginPath();
+                    ctx.moveTo(platform.x + i, platform.y);
+                    ctx.lineTo(platform.x + i + 15, platform.y + platform.height);
+                    ctx.stroke();
+                }
+            } else if (platform.type === 'vine') {
+                // Vine texture
+                ctx.fillStyle = darkenColor(color, 25);
+                for (let i = 0; i < platform.width; i += 18) {
+                    ctx.beginPath();
+                    ctx.moveTo(platform.x + i, platform.y);
+                    ctx.quadraticCurveTo(platform.x + i + 9, platform.y - 5, platform.x + i + 18, platform.y);
+                    ctx.stroke();
+                }
+            }
+        }
+
+        function drawMovingPlatform(mp) {
+            ctx.fillStyle = '#ff9ff3';
+            ctx.fillRect(mp.x, mp.y, mp.width, mp.height);
+            
+            // Shadow
+            ctx.fillStyle = '#e91e63';
+            ctx.fillRect(mp.x, mp.y + 4, mp.width, mp.height - 8);
+            
+            // Arrows to indicate movement
+            ctx.fillStyle = '#ffeb3b';
+            ctx.font = '10px "Press Start 2P"';
+            ctx.fillText('<>', mp.x + mp.width/2 - 10, mp.y + mp.height/2 + 4);
+        }
+
+        function drawDisappearingPlatform(dp) {
+            // Fading effect based on timer
+            const alpha = dp.disappearTimer < 30 ? 
+                (30 - dp.disappearTimer) / 30 : 
+                (dp.disappearTimer - 90) / 30;
+            
+            ctx.globalAlpha = Math.max(0.3, alpha);
+            ctx.fillStyle = '#ff69b4';
+            ctx.fillRect(dp.x, dp.y, dp.width, dp.height);
+            
+            // Warning stripes
+            ctx.fillStyle = '#ff1744';
+            for (let i = 0; i < dp.width; i += 10) {
+                ctx.fillRect(dp.x + i, dp.y + 2, 5, 4);
+            }
+            
+            ctx.globalAlpha = 1.0;
+        }
+
+        function drawConveyorBelt(cb) {
+            ctx.fillStyle = '#ffa000';
+            ctx.fillRect(cb.x, cb.y, cb.width, cb.height);
+            
+            // Shadow
+            ctx.fillStyle = '#e65100';
+            ctx.fillRect(cb.x, cb.y + 4, cb.width, cb.height - 8);
+            
+            // Conveyor texture - arrows showing direction
+            ctx.fillStyle = '#ffc107';
+            const arrowSpacing = 20;
+            for (let i = 0; i < cb.width; i += arrowSpacing) {
+                const arrowX = cb.x + i;
+                if (cb.direction === 1) {
+                    ctx.fillText('>', arrowX, cb.y + cb.height/2 + 4);
+                } else {
+                    ctx.fillText('<', arrowX, cb.y + cb.height/2 + 4);
+                }
+            }
+        }
+
+        function drawBonusItem(bi) {
+            if (bi.type === 'score') {
+                // Star
+                ctx.fillStyle = '#ffd700';
+                ctx.beginPath();
+                ctx.moveTo(bi.x + 8, bi.y);
+                ctx.lineTo(bi.x + 11, bi.y + 6);
+                ctx.lineTo(bi.x + 16, bi.y + 6);
+                ctx.lineTo(bi.x + 12, bi.y + 10);
+                ctx.lineTo(bi.x + 14, bi.y + 16);
+                ctx.lineTo(bi.x + 8, bi.y + 12);
+                ctx.lineTo(bi.x + 2, bi.y + 16);
+                ctx.lineTo(bi.x + 4, bi.y + 10);
+                ctx.lineTo(bi.x, bi.y + 6);
+                ctx.lineTo(bi.x + 5, bi.y + 6);
+                ctx.closePath();
+                ctx.fill();
+            } else if (bi.type === 'extraLife') {
+                // Heart
+                ctx.fillStyle = '#ff5252';
+                ctx.beginPath();
+                ctx.moveTo(bi.x + 8, bi.y + 4);
+                ctx.bezierCurveTo(bi.x + 4, bi.y, bi.x, bi.y + 4, bi.x, bi.y + 8);
+                ctx.bezierCurveTo(bi.x, bi.y + 12, bi.x + 4, bi.y + 16, bi.x + 8, bi.y + 16);
+                ctx.bezierCurveTo(bi.x + 12, bi.y + 16, bi.x + 16, bi.y + 12, bi.x + 16, bi.y + 8);
+                ctx.bezierCurveTo(bi.x + 16, bi.y + 4, bi.x + 12, bi.y, bi.x + 8, bi.y + 4);
+                ctx.fill();
+            }
+        }
+
+        function drawHammer(hammer) {
+            ctx.fillStyle = '#ff9800';
+            ctx.fillRect(hammer.x, hammer.y, hammer.width, hammer.height);
+            
+            // Hammer head
+            ctx.fillStyle = '#ff5722';
+            ctx.fillRect(hammer.x + 2, hammer.y + 2, 16, 8);
+            
+            // Hammer handle
+            ctx.fillStyle = '#8d6e63';
+            ctx.fillRect(hammer.x + 10, hammer.y + 10, 4, 10);
+        }
+
+        function drawEnemy(enemy) {
+            if (enemy.type === 'basic') {
+                // Simple enemy
+                ctx.fillStyle = '#7b1fa2';
+                ctx.fillRect(enemy.x, enemy.y, enemy.width, enemy.height);
+                
+                // Eyes
+                ctx.fillStyle = 'white';
+                ctx.fillRect(enemy.x + 6, enemy.y + 8, 4, 4);
+                ctx.fillRect(enemy.x + 14, enemy.y + 8, 4, 4);
+                
+                // Pupils
+                ctx.fillStyle = 'black';
+                ctx.fillRect(enemy.x + 8, enemy.y + 10, 2, 2);
+                ctx.fillRect(enemy.x + 16, enemy.y + 10, 2, 2);
+            } else if (enemy.type === 'fire') {
+                // Fire enemy
+                ctx.fillStyle = '#f44336';
+                ctx.beginPath();
+                ctx.arc(enemy.x + 12, enemy.y + 12, 12, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // Flames
+                ctx.fillStyle = '#ff9800';
+                ctx.beginPath();
+                ctx.moveTo(enemy.x + 12, enemy.y);
+                ctx.lineTo(enemy.x + 6, enemy.y + 6);
+                ctx.lineTo(enemy.x + 12, enemy.y + 12);
+                ctx.lineTo(enemy.x + 18, enemy.y + 6);
+                ctx.closePath();
+                ctx.fill();
+            }
+        }
+
+        function drawFireball(fb) {
+            ctx.fillStyle = '#ff5722';
+            ctx.beginPath();
+            ctx.arc(fb.x + 6, fb.y + 6, 6, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Inner glow
+            ctx.fillStyle = '#ffeb3b';
+            ctx.beginPath();
+            ctx.arc(fb.x + 6, fb.y + 6, 3, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Trail
+            ctx.fillStyle = 'rgba(255, 87, 34, 0.5)';
+            ctx.fillRect(fb.x - 4, fb.y + 4, 8, 4);
+        }
+
+        function darkenColor(color, percent) {
+            // Simple color darkening (works for hex colors)
+            if (color.startsWith('#')) {
+                const num = parseInt(color.slice(1), 16);
+                const r = Math.max(0, Math.floor((num >> 16) * (100 - percent) / 100));
+                const g = Math.max(0, Math.floor(((num >> 8) & 0x00FF) * (100 - percent) / 100));
+                const b = Math.max(0, Math.floor((num & 0x0000FF) * (100 - percent) / 100));
+                return `#${(r << 16 | g << 8 | b).toString(16).padStart(6, '0')}`;
+            }
+            return color;
+        }
+
+        function lightenColor(color, percent) {
+            // Simple color lightening
+            if (color.startsWith('#')) {
+                const num = parseInt(color.slice(1), 16);
+                const r = Math.min(255, Math.floor((num >> 16) * (100 + percent) / 100));
+                const g = Math.min(255, Math.floor(((num >> 8) & 0x00FF) * (100 + percent) / 100));
+                const b = Math.min(255, Math.floor((num & 0x0000FF) * (100 + percent) / 100));
+                return `#${(r << 16 | g << 8 | b).toString(16).padStart(6, '0')}`;
+            }
+            return color;
+        }        function drawPlatform(platform) {
             ctx.fillStyle = '#e74c3c'; // 메인 컬러
             ctx.fillRect(platform.x, platform.y, platform.width, platform.height);
             
